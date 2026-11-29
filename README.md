@@ -15,6 +15,7 @@ The terminal-sized month fills the window; piped output keeps the compact shape,
 - **Events**: days with events are underlined and listed under the month
 - `mycal add 12-25 Christmas` to add an event without opening a file
 - `mycal list` shows events by number, `mycal remove 2` deletes one safely
+- `mycal list 11 2026` filters a listing, `mycal remove 2 5` deletes several safely
 - **Holidays**: a read-only layer from `~/.cal_holidays`, bold in the grid, with fixed dates and movable rules (Easter, nth and last weekday)
 - **Interactive mode**: `mycal -i` browses months and years with the arrow keys, filling the terminal with events and holidays inline
 - **Terminal sized**: plain month and year views widen to the window too; piped output keeps the compact layout
@@ -39,8 +40,8 @@ make test     # builds and runs the test suite
 mycal [options] [[month] year]
 mycal -i [[month] year]
 mycal add [-e FILE] DATE LABEL...
-mycal list [-e FILE]
-mycal remove [-e FILE] LINE
+mycal list [-e FILE] [[month] year]
+mycal remove [-e FILE] LINE...
 ```
 
 | Command            | Result                                |
@@ -54,6 +55,9 @@ mycal remove [-e FILE] LINE
 | `mycal -w 2026`      | Whole year with ISO week numbers      |
 | `mycal -mw 2026`     | Monday first plus week numbers        |
 | `mycal -i 10 2026`   | Interactive browser, starting there   |
+| `mycal list 11 2026` | Events in November 2026               |
+| `mycal list 2026`    | Events in 2026, including yearly ones |
+| `mycal remove 2 5`   | Remove two events by line number      |
 
 ### Options
 
@@ -117,7 +121,10 @@ The label is joined with single spaces and trimmed. Invalid dates, empty labels,
 **Listing and removing:**
 
 ```bash
-mycal list
+mycal list              # every event in the file
+mycal list 11 2026      # only November 2026
+mycal list 2026         # the whole year
+mycal list nov          # November of this year
 ```
 
 ```
@@ -132,11 +139,21 @@ mycal remove 4
 
 The number is the **line in the file**, not a position in the list. That is why the gaps above are fine: line 3 is a blank line and line 5 is a comment or a typo. It is the same number the loader prints in a warning (`file:5: ...`) and the one your editor shows, so there is only one numbering to learn.
 
-Because they are file lines, the numbers below a removed event move up by one. `remove` says so, and `list` shows the new numbers. It removes one event at a time on purpose, so you always know which one you are deleting.
+A yearly event (`MM-DD`) matches every year in a filter, while a dated one only matches its own year. If nothing matches, `list` says so and exits successfully.
+
+Because they are file lines, the numbers below a removed event move up by one. `remove` says so, and `list` shows the new numbers.
+
+You can remove several events in one run:
+
+```bash
+mycal remove 2 5 7
+```
+
+They are removed in file order, duplicate numbers are ignored after the first, and the file is updated in one atomic pass. If any number is not a real event, nothing is written at all, so a typo in the second of three numbers cannot leave a partial removal.
 
 Removing is careful with your file:
 
-- Only real events can be removed. Pointing it at a comment, a blank line or a typo is refused and changes nothing.
+- Every number must point at a real event. A comment, a blank line, a typo or a number past the end refuses the whole run and changes nothing.
 - Every other byte stays exactly as it was: your comments, your typos, Windows line endings, a missing final newline.
 - The new file is written next to the old one and swapped in with a rename, so a crash or a full disk leaves your original untouched.
 - A symlinked events file stays a symlink, and file permissions are kept.
@@ -235,9 +252,11 @@ ok    tests/render/wide/test_month.c (18 checks)
 ok    tests/render/test_view.c (52 checks)
 ok    tests/tui/test_state.c (54 checks)
 ok    tests/holidays/test_rules.c (74 checks)
-ok    tests/events/test_store.c (147 checks)
+ok    tests/cli/commands/test_list.c (45 checks)
+ok    tests/cli/commands/test_remove.c (89 checks)
+ok    tests/events/test_store.c (161 checks)
 ...
-ok    tests/smoke/smoke.sh (41 checks)
+ok    tests/smoke/smoke.sh (54 checks)
 ```
 
 Every `tests/**/test_*.c` is its own program with its own `main()`, linked against the whole program except `main.c`. There is no framework, only a few small headers in `tests/support/` (assertion macros, test data builders, and a helper that runs a subcommand and captures what it printed). All of them run even when one fails, and `make test` exits non-zero if any did.
@@ -245,11 +264,11 @@ Every `tests/**/test_*.c` is its own program with its own `main()`, linked again
 What is covered:
 
 - **Calendar math**: known dates checked against Python, and a walk over every single day from 0001-01-01 to 9999-12-31 checking weekday, day-of-year and ISO week stay consistent between neighbours.
-- **Events**: parsing and formatting edge cases, reading, appending and removing in real files (missing trailing newline, overlong lines, CRLF, bad lines, symlinks, permissions, a failing write), path resolution.
+- **Events**: parsing and formatting edge cases, reading, appending and removing in real files (missing trailing newline, overlong lines, CRLF, bad lines, symlinks, permissions, a failing write), single and multiple removal, path resolution.
 - **Holidays**: rule parsing against known Easter dates, offsets, nth and last weekday, bad rules, rules that do not land in the requested year, loading with warnings, and path resolution.
 - **Rendering**: output captured from `view_*` into a temp file, constant line widths (the year view depends on it), underline and bold rules, today and weekend stacking, the holiday marker in the legend, and the wide month (terminal width, marks, today chip, legend).
 - **Year layout**: the 3, 4 and 6 column counts, and a four-column year still printing all twelve months.
-- **Command line**: flag parsing, the single-argument rule, every error message, and the `add`, `list` and `remove` commands working together.
+- **Command line**: flag parsing, the shared month/year target rule, list filters, every error message, and the `add`, `list` and `remove` commands working together, including a group removal that must refuse atomically when one number is bad.
 - **Interactive**: the key map, layout geometry (cell growth, week stride, centering, minimum size), month and year wrapping, clamping at 1 and 9999, the today jump, layout toggles, holiday reloading per year, and startup errors for named files. The curses drawing itself is checked by hand, since it needs a terminal.
 - **End to end**: `tests/smoke/smoke.sh` runs the real binary through add, list, view, remove and holidays, since `main.c` is the one file the unit tests cannot link against. It runs under the sanitizers too.
 
@@ -429,7 +448,7 @@ Drop a `.c` file anywhere under `src/` and `make` picks it up at any depth. A ne
 - **One grid, two front ends**: `render/layout` owns the cell width, week stride and centering. The curses month and the terminal-sized ANSI month both use it, so they cannot drift apart. Piped output deliberately keeps the old 20-column renderer, because a pipe has no width and scripts expect a stable shape.
 - **Terminal circles**: a character cell is roughly twice as tall as it is wide, so a six-column, three-row block reads as round. Today uses that shape when the layout has a free row above the week, and a one-row capsule when it does not.
 - **Safe appends**: `mycal add` checks whether the file ends with a newline first, so a hand-edited file never gets two events glued onto one line.
-- **Safe removal**: `mycal remove` copies the file without the chosen line into a temp file next to it, syncs it to disk and renames it over the original. A rename is atomic, so you get the old file or the new one, never half of each. The path is resolved first, so a symlinked events file is updated in place and stays a symlink.
+- **Safe removal**: `mycal remove` copies the file without the chosen lines into a temp file next to it, syncs it to disk and renames it over the original. A rename is atomic, so you get the old file or the new one, never half of each. With several numbers, every one is checked first and a bad one discards the temp file, so a typo cannot leave a partial removal. The path is resolved first, so a symlinked events file is updated in place and stays a symlink.
 - **Holiday rules**: resolved at load time into concrete dates, so the renderer never sees a rule. Easter uses the anonymous Gregorian computus; an offset walks one day at a time under a small cap; the nth weekday comes from the first weekday of the month and the last from the last day. A rule that lands outside the requested year is skipped rather than relabelled.
 - **Bold holidays**: holidays are bold and events underlined because both attributes stack. A color for holidays would be painted over by the red weekend or the reverse today style, hiding the one thing the color was meant to show.
 - **Curses instead of ANSI**: the interactive view shares the date math and the event and holiday lists, but draws cells with ncurses attributes. That is why `tui/month` exists instead of reusing the ANSI line builder: curses wants attributes per cell, not preformatted strings full of escape codes. `render/layout` owns the width and height arithmetic, so both front ends share the same cells, week spacing and minimum size, and the geometry is tested without a terminal.
@@ -445,7 +464,7 @@ Drop a `.c` file anywhere under `src/` and `make` picks it up at any depth. A ne
 - [x] Holidays layer loaded from data files, so movable holidays are not hardcoded
 - [x] Interactive mode with arrow-key month navigation (ncurses)
 - [x] CI that runs `make test` and `make sanitize` on every push
-- [ ] Filter `list` by month or year, and remove several events at once
+- [x] Filter `list` by month or year, and remove several events at once
 
 ## License
 

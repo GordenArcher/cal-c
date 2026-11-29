@@ -4,8 +4,8 @@ void usage_print(const char *prog, FILE *to) {
     fprintf(to,
         "Usage: %s [options] [[month] year]\n"
         "       %s add [-e FILE] DATE LABEL...\n"
-        "       %s list [-e FILE]\n"
-        "       %s remove [-e FILE] LINE\n"
+        "       %s list [-e FILE] [[month] year]\n"
+        "       %s remove [-e FILE] LINE...\n"
         "\n",
         prog, prog, prog, prog);
 
@@ -39,9 +39,11 @@ void usage_print(const char *prog, FILE *to) {
         "\n"
         "  Add one from the shell:  %s add 12-25 Christmas\n"
         "  See them numbered:       %s list\n"
-        "  Delete one by number:    %s remove 2\n"
+        "  Filter a listing:        %s list 11 2026\n"
+        "  Delete by number:        %s remove 2\n"
+        "  Delete several:          %s remove 2 5\n"
         "\n",
-        prog, prog, prog);
+        prog, prog, prog, prog, prog);
 
     fputs(
         "Holidays:\n"

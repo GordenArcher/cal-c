@@ -144,6 +144,77 @@ static void test_rejects_bad_line_numbers_without_touching_the_file(void) {
     remove(path);
 }
 
+static void test_removes_several_events_in_one_run(void) {
+    char path[PATH_BUF], contents[FILE_BUF];
+    CHECK(test_make_temp(path, sizeof path));
+    test_write_file(path,
+        "# my events\n"                   // 1
+        "2026-12-25|Christmas\n"          // 2
+        "2026-10-15|Team offsite\n"       // 3
+        "12-31|New Year's Eve\n"          // 4
+        "2027-01-01|Next year\n");        // 5
+
+    // Out of order on purpose: the file order is what the messages follow.
+    char *argv[] = {"-e", path, "4", "2"};
+    CommandResult r;
+    run(&r, 4, argv);
+
+    CHECK_INT(r.code, EXIT_SUCCESS);
+    const char *first = strstr(r.out, "2026-12-25|Christmas");
+    const char *second = strstr(r.out, "12-31|New Year's Eve");
+    CHECK(first && second && first < second);
+    CHECK(strstr(r.out, "Line numbers below the removed events") != NULL);
+
+    read_whole_file(path, contents, sizeof contents);
+    CHECK_STR(contents,
+        "# my events\n"
+        "2026-10-15|Team offsite\n"
+        "2027-01-01|Next year\n");
+
+    remove(path);
+}
+
+static void test_a_bad_line_in_a_group_changes_nothing(void) {
+    char path[PATH_BUF], contents[FILE_BUF];
+    CHECK(test_make_temp(path, sizeof path));
+    const char *content =
+        "2026-12-25|Christmas\n"          // 1
+        "# a comment\n"                   // 2
+        "2026-10-15|Team offsite\n";      // 3
+    test_write_file(path, content);
+
+    char *argv[] = {"-e", path, "1", "2"};
+    CommandResult r;
+    run(&r, 4, argv);
+
+    CHECK_INT(r.code, EXIT_FAILURE);
+    CHECK(strstr(r.err, "Line 2") != NULL);
+    CHECK(strstr(r.err, "Nothing was changed") != NULL);
+
+    read_whole_file(path, contents, sizeof contents);
+    CHECK_STR(contents, content);
+
+    remove(path);
+}
+
+static void test_duplicate_numbers_remove_the_line_once(void) {
+    char path[PATH_BUF], contents[FILE_BUF];
+    CHECK(test_make_temp(path, sizeof path));
+    test_write_file(path, "2026-01-01|A\n2026-01-02|B\n");
+
+    char *argv[] = {"-e", path, "1", "1"};
+    CommandResult r;
+    run(&r, 4, argv);
+
+    CHECK_INT(r.code, EXIT_SUCCESS);
+    CHECK_INT(test_count_substr(r.out, "2026-01-01|A"), 1);
+
+    read_whole_file(path, contents, sizeof contents);
+    CHECK_STR(contents, "2026-01-02|B\n");
+
+    remove(path);
+}
+
 static void test_wrong_number_of_arguments_prints_usage(void) {
     char path[PATH_BUF];
     CHECK(test_make_temp(path, sizeof path));
@@ -155,11 +226,6 @@ static void test_wrong_number_of_arguments_prints_usage(void) {
 
     char *only_file[] = {"-e", path};
     run(&r, 2, only_file);
-    CHECK_INT(r.code, EXIT_FAILURE);
-    CHECK(strstr(r.err, "Usage:") != NULL);
-
-    char *two_numbers[] = {"-e", path, "1", "2"};     // removing two at once is not supported
-    run(&r, 4, two_numbers);
     CHECK_INT(r.code, EXIT_FAILURE);
     CHECK(strstr(r.err, "Usage:") != NULL);
 
@@ -217,6 +283,9 @@ int main(void) {
     RUN_TEST(test_list_then_remove_then_list);
     RUN_TEST(test_refuses_a_line_that_is_not_an_event);
     RUN_TEST(test_rejects_bad_line_numbers_without_touching_the_file);
+    RUN_TEST(test_removes_several_events_in_one_run);
+    RUN_TEST(test_a_bad_line_in_a_group_changes_nothing);
+    RUN_TEST(test_duplicate_numbers_remove_the_line_once);
     RUN_TEST(test_wrong_number_of_arguments_prints_usage);
     RUN_TEST(test_missing_file_is_reported);
     RUN_TEST(test_uses_the_environment_and_the_long_option);

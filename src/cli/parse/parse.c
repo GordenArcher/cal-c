@@ -58,3 +58,39 @@ int parse_line_number(const char *s, int *out) {
     *out = n;
     return 1;
 }
+
+MonthYearStatus parse_month_year(const char *args[], int count, const Today *today,
+                                 MonthYear *out) {
+    memset(out, 0, sizeof *out);
+
+    if (count == 0) {
+        // No arguments means the current month, which is the only case that
+        // needs the clock.
+        if (!today->valid) return MONTH_YEAR_NEEDS_CLOCK;
+        out->month = today->month;
+        out->year = today->year;
+        out->has_month = 1;
+        return MONTH_YEAR_OK;
+    }
+
+    if (count == 1) {
+        if (parse_month(args[0], &out->month)) {
+            out->has_month = 1;
+            // A month without a year leans on the clock for the year.
+            if (!today->valid) return MONTH_YEAR_NEEDS_CLOCK;
+            out->year = today->year;
+            return MONTH_YEAR_OK;
+        }
+        if (parse_year(args[0], &out->year)) return MONTH_YEAR_OK;
+        return MONTH_YEAR_BAD;
+    }
+
+    if (count == 2) {
+        if (!parse_month(args[0], &out->month)) return MONTH_YEAR_BAD_MONTH;
+        if (!parse_year(args[1], &out->year)) return MONTH_YEAR_BAD_YEAR;
+        out->has_month = 1;
+        return MONTH_YEAR_OK;
+    }
+
+    return MONTH_YEAR_BAD;
+}

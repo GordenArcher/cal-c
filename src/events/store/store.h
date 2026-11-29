@@ -35,6 +35,13 @@ typedef enum {
 // is not NULL. The file is replaced atomically, see store.c.
 RemoveStatus store_remove(const char *path, int line, Event *removed);
 
+// Deletes every event on the given lines in one pass. All of them must be real
+// events; if any is not, nothing is written and *bad_line names the first bad
+// one. Duplicate numbers remove the line once. Removed events are appended to
+// *removed in file order when it is not NULL; the caller frees that list.
+RemoveStatus store_remove_many(const char *path, const int *lines, int count,
+                               EventList *removed, int *bad_line);
+
 // Picks the events file: explicit_path first, then $CAL_EVENTS, then
 // ~/.cal_events. Returns 0 when nothing can be determined or it does not fit.
 int store_resolve_path(const char *explicit_path, char *buf, size_t cap);

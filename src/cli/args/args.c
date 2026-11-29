@@ -50,37 +50,27 @@ static ArgsStatus parse_short_flags(const char *flags, Config *cfg) {
 // Turns the leftover non-flag arguments into a month or year target.
 static ArgsStatus resolve_target(const char *positional[], int npos,
                                  const Today *today, Config *cfg) {
-    cfg->view = VIEW_MONTH;
-    cfg->month = today->month;
-    cfg->year = today->year;
+    MonthYear target;
+    MonthYearStatus status = parse_month_year(positional, npos, today, &target);
 
-    if (npos == 0 && !today->valid) {
-        return fail(cfg, 0, "Could not read the system clock, pass a month and year.");
+    switch (status) {
+    case MONTH_YEAR_OK:
+        cfg->month = target.month;
+        cfg->year = target.year;
+        cfg->view = target.has_month ? VIEW_MONTH : VIEW_YEAR;
+        return ARGS_OK;
+    case MONTH_YEAR_NEEDS_CLOCK:
+        return fail(cfg, 0, npos == 0
+                                   ? "Could not read the system clock, pass a month and year."
+                                   : "Could not read the system clock, pass a year too.");
+    case MONTH_YEAR_BAD_MONTH:
+        return fail(cfg, 0, "Invalid month: %s", positional[0]);
+    case MONTH_YEAR_BAD_YEAR:
+        return fail(cfg, 0, "Invalid year: %s (use 1 to %d)", positional[1], MAX_YEAR);
+    case MONTH_YEAR_BAD:
+        return fail(cfg, 0, "Invalid month or year: %s", positional[0]);
     }
-
-    if (npos == 1) {
-        // One argument is ambiguous by nature. Anything that parses as a month
-        // (1 to 12 or a name) is a month of the current year, everything else
-        // is treated as a year. The cost is that years 1 to 12 need the
-        // two argument form, which nobody asks for in practice.
-        if (parse_month(positional[0], &cfg->month)) {
-            if (!today->valid) {
-                return fail(cfg, 0, "Could not read the system clock, pass a year too.");
-            }
-        } else if (parse_year(positional[0], &cfg->year)) {
-            cfg->view = VIEW_YEAR;
-        } else {
-            return fail(cfg, 0, "Invalid month or year: %s", positional[0]);
-        }
-    } else if (npos == 2) {
-        if (!parse_month(positional[0], &cfg->month)) {
-            return fail(cfg, 0, "Invalid month: %s", positional[0]);
-        }
-        if (!parse_year(positional[1], &cfg->year)) {
-            return fail(cfg, 0, "Invalid year: %s (use 1 to %d)", positional[1], MAX_YEAR);
-        }
-    }
-    return ARGS_OK;
+    return ARGS_ERROR;
 }
 
 ArgsStatus args_parse(int argc, char *argv[], const Today *today, Config *cfg) {

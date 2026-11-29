@@ -84,6 +84,46 @@ static void test_line_numbers(void) {
     CHECK(!parse_line_number("99999999999999999999", &n));   // overflow must not wrap into range
 }
 
+static void test_month_year_target(void) {
+    Today today = {1, 2026, 11, 21};
+    Today no_clock = {0, 0, 0, 0};
+    MonthYear target;
+
+    const char *month_arg[] = {"10"};
+    const char *year_arg[] = {"2027"};
+    const char *both_args[] = {"10", "2027"};
+    const char *bad_arg[] = {"abc"};
+    const char *bad_month[] = {"13", "2027"};
+    const char *bad_year[] = {"10", "0"};
+    const char *too_many[] = {"10", "2027", "1"};
+
+    CHECK_INT(parse_month_year(month_arg, 0, &today, &target), MONTH_YEAR_OK);
+    CHECK_INT(target.has_month, 1);
+    CHECK_INT(target.month, 11);
+    CHECK_INT(target.year, 2026);
+
+    CHECK_INT(parse_month_year(month_arg, 0, &no_clock, &target), MONTH_YEAR_NEEDS_CLOCK);
+
+    CHECK_INT(parse_month_year(month_arg, 1, &today, &target), MONTH_YEAR_OK);
+    CHECK_INT(target.has_month, 1);
+    CHECK_INT(target.month, 10);
+    CHECK_INT(target.year, 2026);
+    CHECK_INT(parse_month_year(month_arg, 1, &no_clock, &target), MONTH_YEAR_NEEDS_CLOCK);
+
+    CHECK_INT(parse_month_year(year_arg, 1, &today, &target), MONTH_YEAR_OK);
+    CHECK_INT(target.has_month, 0);
+    CHECK_INT(target.year, 2027);
+
+    CHECK_INT(parse_month_year(both_args, 2, &today, &target), MONTH_YEAR_OK);
+    CHECK_INT(target.month, 10);
+    CHECK_INT(target.year, 2027);
+
+    CHECK_INT(parse_month_year(bad_arg, 1, &today, &target), MONTH_YEAR_BAD);
+    CHECK_INT(parse_month_year(bad_month, 2, &today, &target), MONTH_YEAR_BAD_MONTH);
+    CHECK_INT(parse_month_year(bad_year, 2, &today, &target), MONTH_YEAR_BAD_YEAR);
+    CHECK_INT(parse_month_year(too_many, 3, &today, &target), MONTH_YEAR_BAD);
+}
+
 int main(void) {
     RUN_TEST(test_month_by_number);
     RUN_TEST(test_month_by_name);
@@ -91,5 +131,6 @@ int main(void) {
     RUN_TEST(test_month_rejects_trailing_garbage);
     RUN_TEST(test_year_range);
     RUN_TEST(test_line_numbers);
+    RUN_TEST(test_month_year_target);
     return test_report(__FILE__);
 }

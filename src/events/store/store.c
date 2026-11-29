@@ -94,23 +94,36 @@ StoreStatus store_append(const char *path, const Event *event) {
     return fclose(f) == 0 ? STORE_OK : STORE_ERROR;
 }
 
-// Copies the file to a temp file next to it, leaving one line out, then swaps
-// the temp file in with rename(). rename is atomic within one filesystem, so a
-// crash at any point leaves either the old file or the new one, never a
-// half-written mix. This assumes one user at a time: two runs removing at the
-// same moment would share the same temp name.
-static RemoveStatus remove_line(const char *target, int line, Event *removed) {
+// Copies the file to a temp file next to it, leaving out every wanted line,
+// then swaps the temp file in with rename(). rename is atomic within one
+// filesystem, so a crash at any point leaves either the old file or the new
+// one, never a half-written mix. A bad line number aborts before the rename,
+// so a typo in the second of three numbers cannot leave a partial removal.
+// This assumes one user at a time: two runs removing at the same moment would
+// share the same temp name.
+static RemoveStatus remove_lines(const char *target, const int *lines, int count,
+                                 EventList *removed, int *bad_line) {
     FILE *in = fopen(target, "r");
     if (!in) return REMOVE_ERROR;
 
+    // One flag per requested line. A number can be repeated on the command
+    // line; marking all matching entries lets the final check still pass.
+    int *found = calloc((size_t)count, sizeof *found);
+    if (!found) {
+        fclose(in);
+        return REMOVE_ERROR;
+    }
+
     char temp_path[STORE_PATH_CAP + TEMP_SUFFIX_CAP];
     if (snprintf(temp_path, sizeof temp_path, "%s.tmp", target) >= (int)sizeof temp_path) {
+        free(found);
         fclose(in);
         return REMOVE_ERROR;
     }
 
     FILE *out = fopen(temp_path, "w");
     if (!out) {
+        free(found);
         fclose(in);
         return REMOVE_ERROR;
     }
@@ -124,8 +137,10 @@ static RemoveStatus remove_line(const char *target, int line, Event *removed) {
     int lineno = 0;
     int at_line_start = 1;
     int skipping = 0;
-    int found = 0;
     int write_failed = 0;
+    int memory_failed = 0;
+    int invalid = 0;
+    int invalid_line = 0;
 
     while (fgets(buf, sizeof buf, in)) {
         size_t len = strlen(buf);
@@ -135,17 +150,33 @@ static RemoveStatus remove_line(const char *target, int line, Event *removed) {
         if (at_line_start) {
             lineno++;
 
-            if (lineno == line) {
-                int whole_line = (len < sizeof buf - 1) || buf[len - 1] == '\n';
+            int wanted = 0;
+            for (int i = 0; i < count; i++) {
+                if (lines[i] == lineno) wanted = 1;
+            }
+
+            if (wanted) {
+                int whole = (len < sizeof buf - 1) || buf[len - 1] == '\n';
                 Event event;
 
-                // An overlong line is never a valid event, so it is kept.
-                if (whole_line && format_parse_line(buf, &event) == FORMAT_OK) {
-                    event.source_line = line;
-                    if (removed) *removed = event;
-                    skipping = 1;
-                    found = 1;
+                // An overlong line is never a valid event, so refusing here
+                // also refuses to guess which part was meant.
+                if (!whole || format_parse_line(buf, &event) != FORMAT_OK) {
+                    invalid = 1;
+                    invalid_line = lineno;
+                    break;
                 }
+
+                event.source_line = lineno;
+                if (removed && eventlist_add(removed, &event) != 0) {
+                    memory_failed = 1;
+                    break;
+                }
+
+                for (int i = 0; i < count; i++) {
+                    if (lines[i] == lineno) found[i] = 1;
+                }
+                skipping = 1;
             }
         }
 
@@ -158,6 +189,26 @@ static RemoveStatus remove_line(const char *target, int line, Event *removed) {
     int read_failed = ferror(in);
     fclose(in);
 
+    if (invalid || memory_failed) {
+        fclose(out);
+        remove(temp_path);
+        free(found);
+        if (invalid && bad_line) *bad_line = invalid_line;
+        return invalid ? REMOVE_NO_SUCH_EVENT : REMOVE_ERROR;
+    }
+
+    // A number past the end of the file was never seen. Treat it exactly like
+    // a line that exists but is not an event, so the caller has one message.
+    for (int i = 0; i < count; i++) {
+        if (!found[i]) {
+            fclose(out);
+            remove(temp_path);
+            free(found);
+            if (bad_line) *bad_line = lines[i];
+            return REMOVE_NO_SUCH_EVENT;
+        }
+    }
+
     // ferror catches a write that failed earlier: once the buffer has been
     // flushed and failed, a later fflush finds nothing left to write and
     // reports success. fsync before the rename: without it, a power cut right
@@ -165,13 +216,11 @@ static RemoveStatus remove_line(const char *target, int line, Event *removed) {
     if (fflush(out) != 0 || ferror(out) || fsync(fileno(out)) != 0) write_failed = 1;
     if (fclose(out) != 0) write_failed = 1;
 
+    free(found);
+
     if (read_failed || write_failed) {
         remove(temp_path);
         return REMOVE_ERROR;
-    }
-    if (!found) {
-        remove(temp_path);
-        return REMOVE_NO_SUCH_EVENT;
     }
     if (rename(temp_path, target) != 0) {
         remove(temp_path);
@@ -180,14 +229,35 @@ static RemoveStatus remove_line(const char *target, int line, Event *removed) {
     return REMOVE_OK;
 }
 
-RemoveStatus store_remove(const char *path, int line, Event *removed) {
+RemoveStatus store_remove_many(const char *path, const int *lines, int count,
+                               EventList *removed, int *bad_line) {
+    if (removed) eventlist_init(removed);
+    if (bad_line) *bad_line = 0;
+    if (count <= 0) return REMOVE_ERROR;
+
     // Resolve symlinks first. Plenty of people keep ~/.cal_events as a symlink
     // into a dotfiles repo, and renaming a temp file over the link itself
     // would silently replace the link with a regular file.
     char *target = realpath(path, NULL);
     if (!target) return (errno == ENOENT) ? REMOVE_FILE_NOT_FOUND : REMOVE_ERROR;
 
-    RemoveStatus status = remove_line(target, line, removed);
+    RemoveStatus status = remove_lines(target, lines, count, removed, bad_line);
     free(target);
+
+    // A failed run must not leave the caller with half of the removed events.
+    if (status != REMOVE_OK && removed) {
+        eventlist_free(removed);
+        eventlist_init(removed);
+    }
+    return status;
+}
+
+RemoveStatus store_remove(const char *path, int line, Event *removed) {
+    EventList list;
+    RemoveStatus status = store_remove_many(path, &line, 1, &list, NULL);
+
+    if (status == REMOVE_OK && removed && list.count > 0) *removed = list.items[0];
+
+    eventlist_free(&list);
     return status;
 }

@@ -333,6 +333,53 @@ static void test_remove_refuses_lines_that_are_not_events(void) {
     remove(path);
 }
 
+static void test_remove_many_drops_all_selected_lines(void) {
+    char path[PATH_BUF], out[OUTPUT_BUF];
+    CHECK(test_make_temp(path, sizeof path));
+    test_write_file(path, "2026-01-01|A\n2026-01-02|B\n2026-01-03|C\n");
+
+    int lines[] = {1, 3};
+    int bad = 0;
+    EventList removed;
+    RemoveStatus status = store_remove_many(path, lines, 2, &removed, &bad);
+
+    CHECK_INT(status, REMOVE_OK);
+    CHECK_INT(bad, 0);
+    CHECK_INT(removed.count, 2);
+    CHECK_STR(removed.items[0].label, "A");
+    CHECK_INT(removed.items[0].source_line, 1);
+    CHECK_STR(removed.items[1].label, "C");
+    CHECK_INT(removed.items[1].source_line, 3);
+
+    read_whole_file(path, out, sizeof out);
+    CHECK_STR(out, "2026-01-02|B\n");
+
+    eventlist_free(&removed);
+    remove(path);
+}
+
+static void test_remove_many_refuses_and_keeps_the_file(void) {
+    char path[PATH_BUF], out[OUTPUT_BUF];
+    CHECK(test_make_temp(path, sizeof path));
+    const char *content = "2026-01-01|A\n# a comment\n2026-01-03|C\n";
+    test_write_file(path, content);
+
+    int lines[] = {1, 2};
+    int bad = 0;
+    EventList removed;
+    RemoveStatus status = store_remove_many(path, lines, 2, &removed, &bad);
+
+    CHECK_INT(status, REMOVE_NO_SUCH_EVENT);
+    CHECK_INT(bad, 2);
+    CHECK_INT(removed.count, 0);
+
+    read_whole_file(path, out, sizeof out);
+    CHECK_STR(out, content);
+
+    eventlist_free(&removed);
+    remove(path);
+}
+
 static void test_remove_from_a_missing_file(void) {
     CHECK_INT(store_remove("/tmp/cal_test_does_not_exist_anywhere", 1, NULL), REMOVE_FILE_NOT_FOUND);
 }
@@ -543,6 +590,8 @@ int main(void) {
     RUN_TEST(test_remove_drops_one_line_and_keeps_every_other_byte);
     RUN_TEST(test_remove_without_asking_what_was_removed);
     RUN_TEST(test_remove_refuses_lines_that_are_not_events);
+    RUN_TEST(test_remove_many_drops_all_selected_lines);
+    RUN_TEST(test_remove_many_refuses_and_keeps_the_file);
     RUN_TEST(test_remove_from_a_missing_file);
     RUN_TEST(test_remove_when_the_last_line_has_no_newline);
     RUN_TEST(test_remove_keeps_windows_line_endings);

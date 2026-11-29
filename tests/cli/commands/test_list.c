@@ -46,6 +46,72 @@ static void test_lists_events_with_their_file_line_numbers(void) {
     remove(path);
 }
 
+static void test_filters_by_month_and_year(void) {
+    char path[PATH_BUF];
+    CHECK(test_make_temp(path, sizeof path));
+    test_write_file(path,
+        "# mixed years\n"                       // 1
+        "2026-11-26|Thanksgiving\n"             // 2
+        "2026-12-25|Christmas\n"                // 3
+        "11-05|Bonfire night\n"                 // 4, yearly
+        "2027-11-01|Next year\n");              // 5
+
+    CommandResult r;
+
+    char *month_year[] = {"-e", path, "11", "2026"};
+    run(&r, 4, month_year);
+    CHECK_INT(r.code, EXIT_SUCCESS);
+    CHECK_STR(r.out,
+        "   2  2026-11-26   Thanksgiving\n"
+        "   4  every 11-05  Bonfire night\n");
+
+    char *year[] = {"-e", path, "2026"};
+    run(&r, 3, year);
+    CHECK_INT(r.code, EXIT_SUCCESS);
+    CHECK_STR(r.out,
+        "   2  2026-11-26   Thanksgiving\n"
+        "   3  2026-12-25   Christmas\n"
+        "   4  every 11-05  Bonfire night\n");
+
+    char *other_year[] = {"-e", path, "2027"};
+    run(&r, 3, other_year);
+    CHECK_INT(r.code, EXIT_SUCCESS);
+    CHECK_STR(r.out,
+        "   4  every 11-05  Bonfire night\n"
+        "   5  2027-11-01   Next year\n");
+
+    char *empty_month[] = {"-e", path, "3", "2026"};
+    run(&r, 4, empty_month);
+    CHECK_INT(r.code, EXIT_SUCCESS);
+    CHECK_STR(r.out, "No events in March 2026\n");
+
+    remove(path);
+}
+
+static void test_filter_rejects_bad_targets(void) {
+    char path[PATH_BUF];
+    CHECK(test_make_temp(path, sizeof path));
+    test_write_file(path, "2026-11-26|Thanksgiving\n");
+
+    CommandResult r;
+
+    char *bad_month[] = {"-e", path, "13", "2026"};
+    run(&r, 4, bad_month);
+    CHECK_INT(r.code, EXIT_FAILURE);
+    CHECK(strstr(r.err, "Invalid month: 13") != NULL);
+
+    char *bad_year[] = {"-e", path, "11", "0"};
+    run(&r, 4, bad_year);
+    CHECK_INT(r.code, EXIT_FAILURE);
+    CHECK(strstr(r.err, "Invalid year: 0") != NULL);
+
+    char *too_many[] = {"-e", path, "11", "2026", "1"};
+    run(&r, 5, too_many);
+    CHECK_INT(r.code, EXIT_FAILURE);
+
+    remove(path);
+}
+
 static void test_long_option_name_works_too(void) {
     char path[PATH_BUF];
     CHECK(test_make_temp(path, sizeof path));
@@ -159,6 +225,8 @@ static void test_list_shows_what_add_wrote(void) {
 
 int main(void) {
     RUN_TEST(test_lists_events_with_their_file_line_numbers);
+    RUN_TEST(test_filters_by_month_and_year);
+    RUN_TEST(test_filter_rejects_bad_targets);
     RUN_TEST(test_long_option_name_works_too);
     RUN_TEST(test_a_file_with_only_comments_has_no_events);
     RUN_TEST(test_missing_default_file_is_friendly);

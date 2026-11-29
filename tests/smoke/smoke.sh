@@ -72,6 +72,16 @@ check_eq "list shows both, numbered by file line" \
     "   1  every 12-25  Christmas
    2  2026-10-15   Team offsite" "$OUT"
 
+run list 12 2026
+check_status "list filters by month and year" 0 "$CODE"
+check_has "the filter keeps the matching month" "$OUT" "Christmas"
+check_lacks "the filter drops other months" "$OUT" "Team offsite"
+
+run list 2026
+check_status "list filters by year" 0 "$CODE"
+check_has "the year keeps a dated event" "$OUT" "Team offsite"
+check_has "the year keeps a yearly event" "$OUT" "Christmas"
+
 run -n 10 2026
 check_status "month view" 0 "$CODE"
 check_has "month view lists the event" "$OUT" "15  Team offsite"
@@ -154,11 +164,33 @@ check_has "unknown option message" "$ERR" "Unknown option"
 run foo
 check_status "something that is neither month, year nor command" 1 "$CODE"
 
+# ---- removing several at once ----
+cat > "$HOME/.cal_events" <<'EOF'
+11-01|A
+11-02|B
+11-03|C
+EOF
+
+run remove 1 3
+check_status "remove several events" 0 "$CODE"
+check_has "removes the first number" "$OUT" "11-01|A"
+check_has "removes the last number" "$OUT" "11-03|C"
+
+run list
+check_eq "list after removing several" "   1  every 11-02  B" "$OUT"
+
+run remove 1 4
+check_status "one bad number refuses the whole group" 1 "$CODE"
+check_has "and says nothing was changed" "$ERR" "Nothing was changed"
+
+run list
+check_eq "the file survived the refused group" "   1  every 11-02  B" "$OUT"
+
 run --help
 check_status "--help" 0 "$CODE"
 check_has "help documents add" "$OUT" "add [-e FILE]"
-check_has "help documents list" "$OUT" "list [-e FILE]"
-check_has "help documents remove" "$OUT" "remove [-e FILE] LINE"
+check_has "help documents list" "$OUT" "list [-e FILE] [[month] year]"
+check_has "help documents remove" "$OUT" "remove [-e FILE] LINE..."
 check_has "help documents holidays" "$OUT" "-H, --holidays FILE"
 check_has "help documents interactive" "$OUT" "--interactive"
 
