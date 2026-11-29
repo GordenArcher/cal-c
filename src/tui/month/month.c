@@ -12,8 +12,11 @@
 
 enum {
     TUI_TITLE_CAP = 32,
-    TUI_WEEK_LABEL_CAP = 4,
-    TUI_CHIP_CAP = 12,
+    // GCC cannot prove day is 1..31 at the snprintf call, so it assumes a
+    // %d could need ten digits. These buffers stay comfortably above that
+    // worst case instead of trying to out-argue the compiler.
+    TUI_WEEK_LABEL_CAP = 32,
+    TUI_CHIP_CAP = 32,
     // Below this a wide chip does not fit, so the compact one is used.
     TUI_WIDE_CHIP_CELL = 8,
     // A terminal cell is roughly twice as tall as it is wide, so six columns
@@ -199,7 +202,7 @@ static int draw_day(WINDOW *win, const TuiState *state, const MonthGrid *grid,
         return draw_today(win, state, grid, row, x, day);
     }
 
-    char number[4];
+    char number[TUI_CHIP_CAP];
     snprintf(number, sizeof number, "%2d", day);
 
     attr_t attrs = A_NORMAL;

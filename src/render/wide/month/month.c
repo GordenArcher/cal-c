@@ -11,8 +11,10 @@
 
 enum {
     WIDE_TITLE_CAP = 32,
-    WIDE_CHIP_CAP = 12,
-    WIDE_NUMBER_CAP = 4,
+    // Same reason as the curses renderer: GCC's format-truncation analysis
+    // treats a %d as potentially ten digits, so leave room for that.
+    WIDE_CHIP_CAP = 32,
+    WIDE_NUMBER_CAP = 32,
     WIDE_DAY_NAME_LEN = 2,
     WIDE_LEGEND_LABEL_COL = 5,
     WIDE_CHIP_CELL = 8,       // below this the compact "(29)" fits better
