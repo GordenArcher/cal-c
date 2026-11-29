@@ -32,6 +32,9 @@ typedef struct {
     const char *holidays_path;
     int use_holidays;
 
+    // Month browser in the terminal. The rest of the config still applies.
+    int interactive;
+
     // Filled when the status is ARGS_ERROR. error may be empty when the usage
     // text alone says enough, show_usage asks the caller to print it too.
     char error[ARGS_ERROR_CAP];

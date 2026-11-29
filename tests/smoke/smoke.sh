@@ -160,6 +160,7 @@ check_has "help documents add" "$OUT" "add [-e FILE]"
 check_has "help documents list" "$OUT" "list [-e FILE]"
 check_has "help documents remove" "$OUT" "remove [-e FILE] LINE"
 check_has "help documents holidays" "$OUT" "-H, --holidays FILE"
+check_has "help documents interactive" "$OUT" "--interactive"
 
 if [ "$failures" -eq 0 ]; then
     echo "ok    tests/smoke/smoke.sh ($checks checks)"

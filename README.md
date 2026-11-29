@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/GordenArcher/cal-c/actions/workflows/ci.yml/badge.svg)](https://github.com/GordenArcher/cal-c/actions/workflows/ci.yml)
 
-A rich terminal calendar written in C. Show a month or a whole year, highlight today, keep your own events and a shared holidays layer, and display ISO week numbers. No dependencies beyond a C compiler and a POSIX system.
+A rich terminal calendar written in C. Show a month or a whole year, highlight today, keep your own events and a shared holidays layer, and display ISO week numbers. Browse everything with the arrow keys in the interactive mode. Needs a C compiler, a POSIX system and ncurses.
 
 ```
     October 2026
@@ -25,6 +25,7 @@ Su Mo Tu We Th Fr Sa
 - `mycal add 12-25 Christmas` to add an event without opening a file
 - `mycal list` shows events by number, `mycal remove 2` deletes one safely
 - **Holidays**: a read-only layer from `~/.cal_holidays`, bold in the grid, with fixed dates and movable rules (Easter, nth and last weekday)
+- **Interactive mode**: `mycal -i` browses months and years with the arrow keys, events and holidays included
 - ISO 8601 week numbers, including year-boundary weeks
 - Sunday-first or Monday-first layout
 - Month names accepted as input (`oct`, `october`)
@@ -33,7 +34,7 @@ Su Mo Tu We Th Fr Sa
 
 ## Build
 
-Requires `gcc` or `clang` and `make`.
+Requires `gcc` or `clang`, `make`, and the ncurses development headers. On Debian and Ubuntu: `sudo apt-get install libncurses-dev`. On macOS they ship with the Xcode command line tools. The plain views do not use ncurses, but the binary links it for `-i`.
 
 ```bash
 make          # builds build/mycal
@@ -44,6 +45,7 @@ make test     # builds and runs the test suite
 
 ```bash
 mycal [options] [[month] year]
+mycal -i [[month] year]
 mycal add [-e FILE] DATE LABEL...
 mycal list [-e FILE]
 mycal remove [-e FILE] LINE
@@ -59,6 +61,7 @@ mycal remove [-e FILE] LINE
 | `mycal -m 10 2026`   | October 2026, Monday first            |
 | `mycal -w 2026`      | Whole year with ISO week numbers      |
 | `mycal -mw 2026`     | Monday first plus week numbers        |
+| `mycal -i 10 2026`   | Interactive browser, starting there   |
 
 ### Options
 
@@ -67,6 +70,7 @@ mycal remove [-e FILE] LINE
 | `-m`                  | Monday as the first day of the week                |
 | `-w`                  | Show ISO week numbers                              |
 | `-n`, `--no-color`    | Disable colors (also honours the `NO_COLOR` env)   |
+| `-i`, `--interactive` | Browse months with the arrow keys                  |
 | `-e`, `--events FILE` | Read events from FILE                              |
 | `--no-events`         | Do not load any events                             |
 | `-H`, `--holidays FILE` | Read holidays from FILE                          |
@@ -178,12 +182,34 @@ A missing default file means no holidays. A missing file you named with `-H` is 
 
 **What you see:** holiday days are bold, event days are underlined, and a day with both gets both. Bold was picked instead of a second color because it stacks with today's reverse video and the red weekends, so a holiday on either one never loses its highlight. Under the month view, holidays are listed with a `*` before the day and come before events on a shared day.
 
+## Interactive mode
+
+```bash
+mycal -i              # start on the current month
+mycal -i 10 2026      # start on October 2026
+```
+
+The browser uses the same events and holidays files as the plain views, and `-e`, `-H`, `--no-events`, `--no-holidays`, `-m`, `-w` and `-n` all still apply. Changing the year reloads the holiday rules, because Easter and the weekday rules resolve against that year.
+
+| Key | Action |
+| --- | ------ |
+| `Left` / `Right`, `h` / `l` | Previous / next month |
+| `Up` / `Down`, `k` / `j` | Previous / next year |
+| `PgUp` / `PgDn` | Previous / next year |
+| `t`, `Home` | Jump to today |
+| `m` | Toggle Monday first |
+| `w` | Toggle ISO week numbers |
+| `?` | Show this key map |
+| `q`, `Esc`, `Ctrl-C` | Quit |
+
+The footer holds the key hints and any file error; errors go there instead of tearing down the screen. A terminal too small for the grid shows the size it needs instead of a cut-off calendar.
+
 ## Exit codes
 
 | Code | Meaning                                                      |
 | ---- | ------------------------------------------------------------ |
 | 0    | Success                                                      |
-| 1    | Invalid input, unreadable explicit events file, or clock error |
+| 1    | Invalid input, unreadable named events or holidays file, or clock error |
 
 ## Install
 
@@ -205,10 +231,11 @@ make test
 
 ```
 ok    tests/render/test_month.c (425 checks)
+ok    tests/tui/test_state.c (54 checks)
 ok    tests/holidays/test_rules.c (74 checks)
 ok    tests/events/test_store.c (147 checks)
 ...
-ok    tests/smoke/smoke.sh (40 checks)
+ok    tests/smoke/smoke.sh (41 checks)
 ```
 
 Every `tests/**/test_*.c` is its own program with its own `main()`, linked against the whole program except `main.c`. There is no framework, only a few small headers in `tests/support/` (assertion macros, test data builders, and a helper that runs a subcommand and captures what it printed). All of them run even when one fails, and `make test` exits non-zero if any did.
@@ -220,6 +247,7 @@ What is covered:
 - **Holidays**: rule parsing against known Easter dates, offsets, nth and last weekday, bad rules, rules that do not land in the requested year, loading with warnings, and path resolution.
 - **Rendering**: output captured from `view_*` into a temp file, constant line widths (the year view depends on it), underline and bold rules, today and weekend stacking, the holiday marker in the legend.
 - **Command line**: flag parsing, the single-argument rule, every error message, and the `add`, `list` and `remove` commands working together.
+- **Interactive**: the key map, month and year wrapping, clamping at 1 and 9999, the today jump, layout toggles, holiday reloading per year, and startup errors for named files. The curses drawing itself is checked by hand, since it needs a terminal.
 - **End to end**: `tests/smoke/smoke.sh` runs the real binary through add, list, view, remove and holidays, since `main.c` is the one file the unit tests cannot link against. It runs under the sanitizers too.
 
 To catch memory bugs, run the same suite under the AddressSanitizer and UndefinedBehaviorSanitizer:
@@ -285,7 +313,26 @@ cal-c/
 │   │   └── view/
 │   │       ├── view.h          # month view (with legend) and year view
 │   │       └── view.c
-│   └── cli/                    # command line (depends on everything above)
+│   ├── tui/                    # interactive front end (depends on render, holidays, events)
+│   │   ├── app/
+│   │   │   ├── app.h           # run loop and frame composition
+│   │   │   └── app.c
+│   │   ├── state/
+│   │   │   ├── state.h         # visible month, loaded data, navigation
+│   │   │   └── state.c
+│   │   ├── screen/
+│   │   │   ├── screen.h        # ncurses lifecycle and colour pairs
+│   │   │   └── screen.c
+│   │   ├── month/
+│   │   │   ├── month.h         # grid and legend drawn with curses attributes
+│   │   │   └── month.c
+│   │   ├── keys/
+│   │   │   ├── keys.h          # key code to action, pure
+│   │   │   └── keys.c
+│   │   └── help/
+│   │       ├── help.h          # modal key map
+│   │       └── help.c
+│   └── cli/                    # command line (depends on render, holidays, events)
 │       ├── args/
 │       │   ├── args.h          # flags and positional args into a Config
 │       │   └── args.c
@@ -327,6 +374,9 @@ cal-c/
 │   ├── render/
 │   │   ├── test_month.c
 │   │   └── test_view.c
+│   ├── tui/
+│   │   ├── test_keys.c
+│   │   └── test_state.c
 │   ├── cli/
 │   │   ├── test_parse.c
 │   │   ├── test_args.c
@@ -346,8 +396,8 @@ cal-c/
 
 ### Rules
 
-- **Dependencies point one way:** `main` -> `cli` -> `render` -> `holidays` -> `events` -> `core`. `core` never includes anything above it, so the date math, path lookup and line reader can be tested or reused without dragging in terminal code or the features. If you catch yourself including upward, the code is in the wrong folder.
-- **Only `main.c` touches stdout and stderr** (plus the modules that take a `FILE *`). Argument parsing returns its error message instead of printing it, and the views and the `add`, `list` and `remove` commands write to a `FILE *` they are given, which is what makes them testable.
+- **Dependencies point one way:** `main` -> `cli` -> `render` -> `holidays` -> `events` -> `core`, with `main` -> `tui` -> `render` for the interactive front end. `core` never includes anything above it, so the date math, path lookup and line reader can be tested or reused without dragging in terminal code or the features. If you catch yourself including upward, the code is in the wrong folder.
+- **Only `main.c` touches stdout and stderr** (plus the modules that take a `FILE *`). Argument parsing returns its error message instead of printing it, and the views and the `add`, `list` and `remove` commands write to a `FILE *` they are given, which is what makes them testable. The interactive front end is the one exception: it owns the terminal through ncurses, and a startup failure is printed before curses starts.
 - **At most 3 files per folder.** When a folder is full, the new module gets its own subfolder.
 - **Includes are written from the `src` root** (`#include "core/calendar/calendar.h"`), never with `../`.
 
@@ -365,6 +415,8 @@ Drop a `.c` file anywhere under `src/` and `make` picks it up at any depth. A ne
 - **Safe removal**: `mycal remove` copies the file without the chosen line into a temp file next to it, syncs it to disk and renames it over the original. A rename is atomic, so you get the old file or the new one, never half of each. The path is resolved first, so a symlinked events file is updated in place and stays a symlink.
 - **Holiday rules**: resolved at load time into concrete dates, so the renderer never sees a rule. Easter uses the anonymous Gregorian computus; an offset walks one day at a time under a small cap; the nth weekday comes from the first weekday of the month and the last from the last day. A rule that lands outside the requested year is skipped rather than relabelled.
 - **Bold holidays**: holidays are bold and events underlined because both attributes stack. A color for holidays would be painted over by the red weekend or the reverse today style, hiding the one thing the color was meant to show.
+- **Curses instead of ANSI**: the interactive view shares the date math and the event and holiday lists, but draws cells with ncurses attributes. That is why `tui/month` exists instead of reusing the ANSI line builder: curses wants attributes per cell, not preformatted strings full of escape codes.
+- **Holidays per year**: events are loaded once because a yearly event is valid for every year on screen. Holiday rules are expanded for the visible year, so moving into a new year reloads them and a `2026-12-31` holiday does not follow you into 2027.
 
 ## Roadmap
 
@@ -373,7 +425,7 @@ Drop a `.c` file anywhere under `src/` and `make` picks it up at any depth. A ne
 - [x] Test suite
 - [x] `mycal list` and `mycal remove` to manage events without a text editor
 - [x] Holidays layer loaded from data files, so movable holidays are not hardcoded
-- [ ] Interactive mode with arrow-key month navigation (ncurses)
+- [x] Interactive mode with arrow-key month navigation (ncurses)
 - [x] CI that runs `make test` and `make sanitize` on every push
 - [ ] Filter `list` by month or year, and remove several events at once
 

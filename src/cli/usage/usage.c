@@ -15,14 +15,16 @@ void usage_print(const char *prog, FILE *to) {
         "  %s oct 2026     month names work too\n"
         "  %s 10           October of this year\n"
         "  %s 2026         the whole year\n"
+        "  %s -i 10 2026   interactive browser, starting in October 2026\n"
         "\n",
-        prog, prog, prog, prog, prog);
+        prog, prog, prog, prog, prog, prog);
 
     fprintf(to,
         "Options:\n"
         "  -m                  Monday as first day of the week\n"
         "  -w                  show ISO week numbers\n"
         "  -n, --no-color      disable colors (also honours NO_COLOR)\n"
+        "  -i, --interactive   browse months with the arrow keys\n"
         "  -e, --events FILE   read events from FILE\n"
         "      --no-events     do not load any events\n"
         "  -H, --holidays FILE read holidays from FILE\n"

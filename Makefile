@@ -10,6 +10,10 @@ CFLAGS    ?= -std=c11 -Wall -Wextra -pedantic -O2
 # and you would be debugging a stale binary.
 CPPFLAGS  += -Isrc -MMD -MP
 
+# ncurses draws the interactive month browser. The plain views never call it,
+# but main references tui_run, so every link needs the library.
+LDLIBS    += -lncurses
+
 PREFIX    ?= /usr/local
 BUILD_DIR := build
 OBJ_DIR   := $(BUILD_DIR)/obj
@@ -37,7 +41,7 @@ all: $(TARGET)
 # the linker has to pull in, and without them the link fails with hundreds of
 # undefined ___asan_* symbols.
 $(TARGET): $(OBJS)
-	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^
+	$(CC) $(CFLAGS) $(LDFLAGS) -o $@ $^ $(LDLIBS)
 
 # Object folders mirror src/ (build/obj/core/calendar/calendar.o), so two
 # files with the same name in different domains can never overwrite each
@@ -54,7 +58,7 @@ run: $(TARGET)
 # on the library objects, so a changed source or header recompiles the test.
 $(TEST_DIR)/%: tests/%.c $(LIB_OBJS)
 	@mkdir -p $(dir $@)
-	$(CC) -Isrc -Itests $(CFLAGS) -o $@ $< $(LIB_OBJS)
+	$(CC) -Isrc -Itests $(CFLAGS) -o $@ $< $(LIB_OBJS) $(LDLIBS)
 
 # Runs every test binary even after a failure, so one broken module does not
 # hide the results of the others, then fails the build if any of them failed.

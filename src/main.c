@@ -12,6 +12,7 @@
 #include "events/store/store.h"
 #include "holidays/store/store.h"
 #include "render/view/view.h"
+#include "tui/app/app.h"
 
 typedef int (*CommandFn)(const char *prog, int argc, char *argv[], FILE *out, FILE *err);
 
@@ -103,6 +104,26 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     case ARGS_OK:
         break;
+    }
+
+    // The interactive browser owns the screen and loads its own data, so it
+    // has to run before the normal view's load and print path.
+    if (cfg.interactive) {
+        TuiOptions options;
+        options.start_year = cfg.year;
+        options.start_month = cfg.month;
+        options.today_valid = today.valid;
+        options.today_year = today.year;
+        options.today_month = today.month;
+        options.today_day = today.day;
+        options.events_path = cfg.events_path;
+        options.holidays_path = cfg.holidays_path;
+        options.use_events = cfg.use_events;
+        options.use_holidays = cfg.use_holidays;
+        options.monday_first = cfg.render.monday_first;
+        options.show_weeks = cfg.render.show_weeks;
+        options.use_color = cfg.render.use_color;
+        return tui_run(&options);
     }
 
     EventList events;

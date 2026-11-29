@@ -27,6 +27,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The Ubuntu image does not always carry the ncurses development headers
+      # that the interactive browser needs. macOS ships them with the SDK.
+      - name: Install ncurses headers
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libncurses-dev
+
       - name: Build and test
         run: make CFLAGS="-std=c11 -Wall -Wextra -pedantic -O2 ${{ matrix.strict }}" all test
 

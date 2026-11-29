@@ -124,6 +124,27 @@ static void test_color_flags(void) {
     CHECK_INT(cfg.render.monday_first, 1);
 }
 
+static void test_interactive_flag(void) {
+    Config cfg;
+
+    run(&cfg, &TODAY, NULL);
+    CHECK_INT(cfg.interactive, 0);
+
+    CHECK_INT(run(&cfg, &TODAY, "-i", NULL), ARGS_OK);
+    CHECK_INT(cfg.interactive, 1);
+    CHECK_INT(cfg.month, 11);            // starts on the current month
+    CHECK_INT(cfg.year, 2026);
+
+    CHECK_INT(run(&cfg, &TODAY, "--interactive", "10", "2026", NULL), ARGS_OK);
+    CHECK_INT(cfg.interactive, 1);
+    CHECK_INT(cfg.month, 10);
+    CHECK_INT(cfg.year, 2026);
+
+    CHECK_INT(run(&cfg, &TODAY, "-im", "10", NULL), ARGS_OK);
+    CHECK_INT(cfg.interactive, 1);
+    CHECK_INT(cfg.render.monday_first, 1);
+}
+
 static void test_event_options(void) {
     Config cfg;
 
@@ -239,6 +260,7 @@ int main(void) {
     RUN_TEST(test_layout_flags);
     RUN_TEST(test_flags_work_before_and_after_positionals);
     RUN_TEST(test_color_flags);
+    RUN_TEST(test_interactive_flag);
     RUN_TEST(test_event_options);
     RUN_TEST(test_holiday_options);
     RUN_TEST(test_events_option_needs_a_value);

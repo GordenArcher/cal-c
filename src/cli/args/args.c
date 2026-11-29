@@ -38,6 +38,7 @@ static ArgsStatus parse_short_flags(const char *flags, Config *cfg) {
         case 'm': cfg->render.monday_first = 1; break;
         case 'w': cfg->render.show_weeks = 1; break;
         case 'n': cfg->render.use_color = 0; break;
+        case 'i': cfg->interactive = 1; break;
         case 'h': return ARGS_HELP;
         default:
             return fail(cfg, 1, "Unknown option: -%c", *f);
@@ -95,6 +96,11 @@ ArgsStatus args_parse(int argc, char *argv[], const Today *today, Config *cfg) {
         const char *arg = argv[i];
 
         if (strcmp(arg, "--help") == 0) return ARGS_HELP;
+
+        if (strcmp(arg, "--interactive") == 0) {
+            cfg->interactive = 1;
+            continue;
+        }
 
         if (strcmp(arg, "--no-color") == 0) {
             cfg->render.use_color = 0;
