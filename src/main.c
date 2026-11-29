@@ -8,10 +8,12 @@
 #include "cli/args/args.h"
 #include "cli/usage/usage.h"
 #include "core/clock/clock.h"
+#include "core/term/size.h"
 #include "events/model/event.h"
 #include "events/store/store.h"
 #include "holidays/store/store.h"
 #include "render/view/view.h"
+#include "render/wide/month/month.h"
 #include "tui/app/app.h"
 
 typedef int (*CommandFn)(const char *prog, int argc, char *argv[], FILE *out, FILE *err);
@@ -137,8 +139,30 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    if (cfg.view == VIEW_YEAR) view_print_year(stdout, cfg.year, &cfg.render, &today, &events, &holidays);
-    else                       view_print_month(stdout, cfg.year, cfg.month, &cfg.render, &today, &events, &holidays);
+    // Piped output keeps the compact 20-column renderer: there is no terminal
+    // width to read, and scripts that parse the output deserve a stable shape.
+    // A real terminal gets the wide month, with the compact one as the
+    // fallback when the window is too small for the grid.
+    TermSize term;
+    int have_term = term_size(&term);
+    // Leave the last line empty in the wide month. Filling it puts the shell
+    // prompt on the next line, which scrolls the title off the top on a
+    // terminal whose height exactly matches the block.
+    int draw_rows = (have_term && term.rows > 1) ? term.rows - 1 : term.rows;
+
+    if (cfg.view == VIEW_YEAR) {
+        if (have_term) {
+            view_print_year_cols(stdout, cfg.year, &cfg.render, &today, &events, &holidays,
+                                 view_year_columns(term.cols, &cfg.render), term.cols);
+        } else {
+            view_print_year(stdout, cfg.year, &cfg.render, &today, &events, &holidays);
+        }
+    } else if (have_term && wide_month_print(stdout, cfg.year, cfg.month, &cfg.render, &today,
+                                             &events, &holidays, term.cols, draw_rows)) {
+        // The wide renderer already wrote the month; nothing else to do.
+    } else {
+        view_print_month(stdout, cfg.year, cfg.month, &cfg.render, &today, &events, &holidays);
+    }
 
     eventlist_free(&events);
     eventlist_free(&holidays);

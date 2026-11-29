@@ -5,20 +5,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "render/month/month.h"
-#include "render/style/options.h"
 #include "tui/help/help.h"
 #include "tui/keys/keys.h"
+#include "render/layout/layout.h"
 #include "tui/month/month.h"
 #include "tui/screen/screen.h"
 
 enum {
-    // A month block needs its title, weekday row, up to six weeks, a legend
-    // and two footer rows. Below this the grid itself would be cut.
-    MIN_ROWS = 12,
-    MIN_COLS_MARGIN = 4,
-    TOP_MARGIN = 1,
-    FOOTER_ROWS = 2
+    FOOTER_ROWS = 2    // status line plus key hints
 };
 
 static void center_text(int row, int cols, const char *text) {
@@ -30,9 +24,9 @@ static void center_text(int row, int cols, const char *text) {
     mvwaddnstr(stdscr, row, left, text, cols);
 }
 
-static void draw_too_small(int rows, int cols, int needed_cols) {
+static void draw_too_small(int rows, int cols, int needed_cols, int needed_rows) {
     char need[64];
-    snprintf(need, sizeof need, "need at least %d x %d", needed_cols, MIN_ROWS);
+    snprintf(need, sizeof need, "need at least %d x %d", needed_cols, needed_rows);
 
     center_text(rows / 2 - 1, cols, "Terminal too small");
     center_text(rows / 2 + 1, cols, need);
@@ -41,14 +35,20 @@ static void draw_too_small(int rows, int cols, int needed_cols) {
 static void draw_footer(const TuiState *state, int rows, int cols) {
     if (state->status[0] != '\0') {
         wattron(stdscr, A_BOLD);
-        mvwaddnstr(stdscr, rows - 2, 0, state->status, cols);
+        center_text(rows - 2, cols, state->status);
         wattroff(stdscr, A_BOLD);
     }
 
     const char *hints =
         "Left/Right month  Up/Down year  t today  m Monday  w weeks  ? help  q quit";
+    // Center-clipping a long footer hides both the help and quit hints, which
+    // are the two a first-time user needs most. Shorten instead.
+    const char *compact = "? help  q quit";
+    if ((int)strlen(hints) > cols) hints = compact;
+    if ((int)strlen(hints) > cols) hints = "q quit";
+
     wattron(stdscr, A_DIM);
-    mvwaddnstr(stdscr, rows - 1, 0, hints, cols);
+    center_text(rows - 1, cols, hints);
     wattroff(stdscr, A_DIM);
 }
 
@@ -56,21 +56,24 @@ static void draw_footer(const TuiState *state, int rows, int cols) {
 // curses only sends the changed cells to the terminal, so incremental drawing
 // would add state for no visible gain.
 static void draw_frame(const TuiState *state) {
-    RenderOptions opts = {state->monday_first, state->show_weeks, state->use_color};
-    const int needed_cols = month_block_width(&opts) + MIN_COLS_MARGIN;
-
     erase();
 
     int rows, cols;
     getmaxyx(stdscr, rows, cols);
 
-    if (rows < MIN_ROWS || cols < needed_cols) {
-        draw_too_small(rows, cols, needed_cols);
+    int draw_rows = rows - FOOTER_ROWS;
+    if (draw_rows < 0) draw_rows = 0;
+
+    MonthGrid grid;
+    if (!month_grid_compute(cols, draw_rows, state->show_weeks, &grid)) {
+        int needed_cols = MONTH_GRID_MIN_COLS +
+                          (state->show_weeks ? MONTH_GRID_WEEK_COLUMNS : 0);
+        draw_too_small(rows, cols, needed_cols, MONTH_GRID_MIN_DRAW_ROWS + FOOTER_ROWS);
         refresh();
         return;
     }
 
-    tui_month_draw(stdscr, state, TOP_MARGIN, rows - TOP_MARGIN - FOOTER_ROWS);
+    tui_month_draw(stdscr, state, &grid, draw_rows);
     draw_footer(state, rows, cols);
 
     refresh();

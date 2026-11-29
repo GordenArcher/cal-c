@@ -10,9 +10,14 @@ CFLAGS    ?= -std=c11 -Wall -Wextra -pedantic -O2
 # and you would be debugging a stale binary.
 CPPFLAGS  += -Isrc -MMD -MP
 
-# ncurses draws the interactive month browser. The plain views never call it,
-# but main references tui_run, so every link needs the library.
+# The interactive view uses a few Unicode marks, so the wide ncurses library is
+# required. macOS ships one libncurses with wide support; Linux splits it out.
+UNAME_S := $(shell uname -s)
+ifeq ($(UNAME_S),Darwin)
 LDLIBS    += -lncurses
+else
+LDLIBS    += -lncursesw
+endif
 
 PREFIX    ?= /usr/local
 BUILD_DIR := build

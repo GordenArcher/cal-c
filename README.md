@@ -19,13 +19,14 @@ Su Mo Tu We Th Fr Sa
 
 ## Features
 
-- Month view and full-year view (three months per row)
+- Month view and year view that fill the terminal width; the year uses 3, 4 or 6 months per row
 - Today is highlighted, weekends are colored
 - **Events**: days with events are underlined and listed under the month
 - `mycal add 12-25 Christmas` to add an event without opening a file
 - `mycal list` shows events by number, `mycal remove 2` deletes one safely
 - **Holidays**: a read-only layer from `~/.cal_holidays`, bold in the grid, with fixed dates and movable rules (Easter, nth and last weekday)
-- **Interactive mode**: `mycal -i` browses months and years with the arrow keys, events and holidays included
+- **Interactive mode**: `mycal -i` browses months and years with the arrow keys, filling the terminal with events and holidays inline
+- **Terminal sized**: plain month and year views widen to the window too; piped output keeps the compact layout
 - ISO 8601 week numbers, including year-boundary weeks
 - Sunday-first or Monday-first layout
 - Month names accepted as input (`oct`, `october`)
@@ -34,7 +35,7 @@ Su Mo Tu We Th Fr Sa
 
 ## Build
 
-Requires `gcc` or `clang`, `make`, and the ncurses development headers. On Debian and Ubuntu: `sudo apt-get install libncurses-dev`. On macOS they ship with the Xcode command line tools. The plain views do not use ncurses, but the binary links it for `-i`.
+Requires `gcc` or `clang`, `make`, and the wide-character ncurses development headers. On Debian and Ubuntu: `sudo apt-get install libncurses-dev`. On macOS the system ncurses ships with the Xcode command line tools. The plain views do not use ncurses, but the binary links it for `-i`.
 
 ```bash
 make          # builds build/mycal
@@ -79,6 +80,10 @@ mycal remove [-e FILE] LINE
 
 Short flags can be combined, so `-mw` is the same as `-m -w`.
 
+### Screen size
+
+When stdout is a terminal, the month view fills the window: day cells widen, event days carry a cyan `●`, holidays a gold `★`, and today is a red circle. Piped output keeps the fixed 20-column block, so scripts and diffs see the same bytes every time. The year view uses 3, 4 or 6 months per row depending on the width.
+
 ### Single argument rule
 
 One argument is ambiguous, so it is resolved like this: if it parses as a month (1 to 12, or a name of 3+ letters) it is a month of the current year, otherwise it is treated as a year. That means `mycal 10` is October and `mycal 2026` is the whole year. Years 1 to 12 need the two-argument form, for example `mycal 1 5`.
@@ -106,7 +111,7 @@ Events live in a plain text file, one per line:
 
 A missing default file just means "no events yet". A missing file you named with `-e` is an error.
 
-**What you see:** in the month view, event days are underlined and listed under the grid. The year view only underlines, because twelve legends would bury the calendar. Underline stacks with the other styles, so an event on today or on a weekend keeps its highlight.
+**What you see:** in the compact view, event days are underlined and listed under the grid. In the terminal-sized view they carry a cyan dot instead. The year view only styles the day number, because twelve legends would bury the calendar. Styles stack, so an event on today or on a weekend keeps its highlight.
 
 **Adding events:**
 
@@ -180,7 +185,7 @@ Weekday names are `sun` to `sat`, or spelled out, in any case. A rule with no da
 
 A missing default file means no holidays. A missing file you named with `-H` is an error. `--no-holidays` skips the layer for one run.
 
-**What you see:** holiday days are bold, event days are underlined, and a day with both gets both. Bold was picked instead of a second color because it stacks with today's reverse video and the red weekends, so a holiday on either one never loses its highlight. Under the month view, holidays are listed with a `*` before the day and come before events on a shared day.
+**What you see:** in the compact view holiday days are bold and event days underlined; a day with both gets both. In the terminal-sized view they become a gold `★` and a cyan `●` under the day. Bold was picked for the compact view because it stacks with today's reverse video and the red weekends, so a holiday on either one never loses its highlight. Legends use the same markers and put holidays before events on a shared day.
 
 ## Interactive mode
 
@@ -190,6 +195,10 @@ mycal -i 10 2026      # start on October 2026
 ```
 
 The browser uses the same events and holidays files as the plain views, and `-e`, `-H`, `--no-events`, `--no-holidays`, `-m`, `-w` and `-n` all still apply. Changing the year reloads the holiday rules, because Easter and the weekday rules resolve against that year.
+
+The month fills the window instead of sitting in a fixed 20-column block. Cells widen with the terminal, week rows gain breathing room, and the block centers as the window grows. Event days carry a cyan `●` under the number, holidays a gold `★`; the legend uses the same two markers.
+
+Today gets the most room. On a layout with breathing space it is a three-row block circle: a red arc above, a red band with the white date, and a red arc below. A terminal cell is about twice as tall as it is wide, so six columns by three rows reads as round. Compact layouts fall back to a one-row red capsule with rounded ends. Without color it falls back to reverse video with parentheses.
 
 | Key | Action |
 | --- | ------ |
@@ -202,7 +211,7 @@ The browser uses the same events and holidays files as the plain views, and `-e`
 | `?` | Show this key map |
 | `q`, `Esc`, `Ctrl-C` | Quit |
 
-The footer holds the key hints and any file error; errors go there instead of tearing down the screen. A terminal too small for the grid shows the size it needs instead of a cut-off calendar.
+The footer holds the key hints and any file error; errors go there instead of tearing down the screen. Below 32x20, or 35x20 with week numbers, a message shows the size it needs instead of a cut-off calendar.
 
 ## Exit codes
 
@@ -231,6 +240,8 @@ make test
 
 ```
 ok    tests/render/test_month.c (425 checks)
+ok    tests/render/wide/test_month.c (18 checks)
+ok    tests/render/test_view.c (52 checks)
 ok    tests/tui/test_state.c (54 checks)
 ok    tests/holidays/test_rules.c (74 checks)
 ok    tests/events/test_store.c (147 checks)
@@ -245,9 +256,10 @@ What is covered:
 - **Calendar math**: known dates checked against Python, and a walk over every single day from 0001-01-01 to 9999-12-31 checking weekday, day-of-year and ISO week stay consistent between neighbours.
 - **Events**: parsing and formatting edge cases, reading, appending and removing in real files (missing trailing newline, overlong lines, CRLF, bad lines, symlinks, permissions, a failing write), path resolution.
 - **Holidays**: rule parsing against known Easter dates, offsets, nth and last weekday, bad rules, rules that do not land in the requested year, loading with warnings, and path resolution.
-- **Rendering**: output captured from `view_*` into a temp file, constant line widths (the year view depends on it), underline and bold rules, today and weekend stacking, the holiday marker in the legend.
+- **Rendering**: output captured from `view_*` into a temp file, constant line widths (the year view depends on it), underline and bold rules, today and weekend stacking, the holiday marker in the legend, and the wide month (terminal width, marks, today chip, legend).
+- **Year layout**: the 3, 4 and 6 column counts, and a four-column year still printing all twelve months.
 - **Command line**: flag parsing, the single-argument rule, every error message, and the `add`, `list` and `remove` commands working together.
-- **Interactive**: the key map, month and year wrapping, clamping at 1 and 9999, the today jump, layout toggles, holiday reloading per year, and startup errors for named files. The curses drawing itself is checked by hand, since it needs a terminal.
+- **Interactive**: the key map, layout geometry (cell growth, week stride, centering, minimum size), month and year wrapping, clamping at 1 and 9999, the today jump, layout toggles, holiday reloading per year, and startup errors for named files. The curses drawing itself is checked by hand, since it needs a terminal.
 - **End to end**: `tests/smoke/smoke.sh` runs the real binary through add, list, view, remove and holidays, since `main.c` is the one file the unit tests cannot link against. It runs under the sanitizers too.
 
 To catch memory bugs, run the same suite under the AddressSanitizer and UndefinedBehaviorSanitizer:
@@ -307,6 +319,13 @@ cal-c/
 │   │   ├── line/
 │   │   │   ├── line.h          # fixed-width line buffer
 │   │   │   └── line.c
+│   │   ├── layout/
+│   │   │   ├── layout.h        # cell width, week stride, centering
+│   │   │   └── layout.c
+│   │   ├── wide/
+│   │   │   └── month/
+│   │   │       ├── month.h     # terminal-sized ANSI month
+│   │   │       └── month.c
 │   │   ├── month/
 │   │   │   ├── month.h         # renders one month block
 │   │   │   └── month.c
@@ -324,7 +343,7 @@ cal-c/
 │   │   │   ├── screen.h        # ncurses lifecycle and colour pairs
 │   │   │   └── screen.c
 │   │   ├── month/
-│   │   │   ├── month.h         # grid and legend drawn with curses attributes
+│   │   │   ├── month.h         # wide grid, dot/star marks, today chip
 │   │   │   └── month.c
 │   │   ├── keys/
 │   │   │   ├── keys.h          # key code to action, pure
@@ -372,8 +391,11 @@ cal-c/
 │   │   ├── test_rules.c
 │   │   └── test_store.c
 │   ├── render/
+│   │   ├── test_layout.c
 │   │   ├── test_month.c
-│   │   └── test_view.c
+│   │   ├── test_view.c
+│   │   └── wide/
+│   │       └── test_month.c
 │   ├── tui/
 │   │   ├── test_keys.c
 │   │   └── test_state.c
@@ -410,12 +432,15 @@ Drop a `.c` file anywhere under `src/` and `make` picks it up at any depth. A ne
 - **Day of week**: Sakamoto's algorithm, chosen over Zeller because it has no negative-modulo edge cases.
 - **ISO week**: computed from day-of-year and ISO weekday, with explicit handling for days that belong to the previous or next year's week.
 - **No `mktime`**: it depends on `time_t` limits and the local timezone, so years far from 1970 behave badly. Pure arithmetic does not.
-- **Year view alignment**: every rendered month line is padded to a constant visible width, so three months can be printed side by side even though the lines contain invisible ANSI color codes. A test guards this for every month and layout.
+- **Year view alignment**: every compact month line is padded to a constant visible width, so 3, 4 or 6 months can be printed side by side even though the lines contain invisible ANSI color codes. A test guards this for every month and layout.
+- **One grid, two front ends**: `render/layout` owns the cell width, week stride and centering. The curses month and the terminal-sized ANSI month both use it, so they cannot drift apart. Piped output deliberately keeps the old 20-column renderer, because a pipe has no width and scripts expect a stable shape.
+- **Terminal circles**: a character cell is roughly twice as tall as it is wide, so a six-column, three-row block reads as round. Today uses that shape when the layout has a free row above the week, and a one-row capsule when it does not.
 - **Safe appends**: `mycal add` checks whether the file ends with a newline first, so a hand-edited file never gets two events glued onto one line.
 - **Safe removal**: `mycal remove` copies the file without the chosen line into a temp file next to it, syncs it to disk and renames it over the original. A rename is atomic, so you get the old file or the new one, never half of each. The path is resolved first, so a symlinked events file is updated in place and stays a symlink.
 - **Holiday rules**: resolved at load time into concrete dates, so the renderer never sees a rule. Easter uses the anonymous Gregorian computus; an offset walks one day at a time under a small cap; the nth weekday comes from the first weekday of the month and the last from the last day. A rule that lands outside the requested year is skipped rather than relabelled.
 - **Bold holidays**: holidays are bold and events underlined because both attributes stack. A color for holidays would be painted over by the red weekend or the reverse today style, hiding the one thing the color was meant to show.
-- **Curses instead of ANSI**: the interactive view shares the date math and the event and holiday lists, but draws cells with ncurses attributes. That is why `tui/month` exists instead of reusing the ANSI line builder: curses wants attributes per cell, not preformatted strings full of escape codes.
+- **Curses instead of ANSI**: the interactive view shares the date math and the event and holiday lists, but draws cells with ncurses attributes. That is why `tui/month` exists instead of reusing the ANSI line builder: curses wants attributes per cell, not preformatted strings full of escape codes. `render/layout` owns the width and height arithmetic, so both front ends share the same cells, week spacing and minimum size, and the geometry is tested without a terminal.
+- **Round today**: a cell is roughly twice as tall as it is wide, so a circle needs about two columns per row. Today uses a six-column, three-row block shape when the week has a free row above it, and a one-row capsule otherwise. The white date sits in the middle red band.
 - **Holidays per year**: events are loaded once because a yearly event is valid for every year on screen. Holiday rules are expanded for the visible year, so moving into a new year reloads them and a `2026-12-31` holiday does not follow you into 2027.
 
 ## Roadmap

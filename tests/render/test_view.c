@@ -168,6 +168,39 @@ static void test_year_view_bolds_holidays_and_has_no_legend(void) {
     eventlist_free(&holidays);
 }
 
+static void test_year_column_count_follows_width(void) {
+    RenderOptions plain = {0, 0, 0};
+    RenderOptions weeks = {0, 1, 0};
+
+    // 3 blocks need 66 columns, 4 need 89, 6 need 135. The gaps are included.
+    CHECK_INT(view_year_columns(65, &plain), 3);
+    CHECK_INT(view_year_columns(66, &plain), 3);
+    CHECK_INT(view_year_columns(89, &plain), 4);
+    CHECK_INT(view_year_columns(134, &plain), 4);
+    CHECK_INT(view_year_columns(135, &plain), 6);
+
+    // Week numbers grow each block by three columns.
+    CHECK_INT(view_year_columns(100, &weeks), 3);
+    CHECK_INT(view_year_columns(101, &weeks), 4);
+    CHECK_INT(view_year_columns(153, &weeks), 6);
+}
+
+static void test_four_column_year_still_prints_all_months(void) {
+    char out[OUTPUT_BUF];
+    FILE *f = tmpfile();
+
+    view_print_year_cols(f, 2026, &PLAIN, &NO_TODAY, NULL, NULL, 4, 120);
+    test_slurp(f, out, sizeof out);
+    fclose(f);
+
+    const char *names[] = {"January", "February", "March", "April", "May", "June",
+                           "July", "August", "September", "October", "November", "December"};
+    for (size_t i = 0; i < sizeof names / sizeof names[0]; i++) {
+        CHECK(strstr(out, names[i]) != NULL);
+    }
+    CHECK(strstr(out, "2026") != NULL);
+}
+
 static void test_year_view_shows_all_twelve_months(void) {
     char out[OUTPUT_BUF];
     FILE *f = tmpfile();
@@ -194,6 +227,8 @@ int main(void) {
     RUN_TEST(test_holiday_legend_uses_a_bold_star);
     RUN_TEST(test_holiday_legend_comes_before_events_on_a_shared_day);
     RUN_TEST(test_year_view_bolds_holidays_and_has_no_legend);
+    RUN_TEST(test_year_column_count_follows_width);
+    RUN_TEST(test_four_column_year_still_prints_all_months);
     RUN_TEST(test_year_view_shows_all_twelve_months);
     return test_report(__FILE__);
 }

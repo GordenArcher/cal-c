@@ -20,4 +20,14 @@ void view_print_year(FILE *out, int year, const RenderOptions *opts,
                      const Today *today, const EventList *events,
                      const EventList *holidays);
 
+// How many 20-column month blocks fit across a terminal, rounded to 3, 4 or 6
+// so the twelve months always fill complete rows.
+int view_year_columns(int cols, const RenderOptions *opts);
+
+// Same as view_print_year with an explicit column count. Used by main to fill
+// a terminal; the plain wrapper keeps the three-column piped layout.
+void view_print_year_cols(FILE *out, int year, const RenderOptions *opts,
+                          const Today *today, const EventList *events,
+                          const EventList *holidays, int columns, int cols);
+
 #endif

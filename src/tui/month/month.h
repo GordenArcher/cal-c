@@ -3,12 +3,12 @@
 
 #include <ncurses.h>
 
+#include "render/layout/layout.h"
 #include "tui/state/state.h"
 
-// Draws the month title, weekday header, grid and as much of the legend as
-// fits between top and top + max_rows - 1. Returns the number of screen rows
-// actually used. The ncurses renderer shares the date math with the ANSI one
-// but not the output: curses wants attributes, not escape strings.
-int tui_month_draw(WINDOW *win, const TuiState *state, int top, int max_rows);
+// Draws the title, weekday header, grid, mark rows and as much of the legend
+// as fits above draw_rows. The grid geometry is computed in tui/layout, so the
+// month only decides what goes in each cell. Returns the rows used.
+int tui_month_draw(WINDOW *win, const TuiState *state, const MonthGrid *grid, int draw_rows);
 
 #endif
