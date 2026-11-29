@@ -4,18 +4,9 @@
 
 A rich terminal calendar written in C. Show a month or a whole year, highlight today, keep your own events and a shared holidays layer, and display ISO week numbers. Browse everything with the arrow keys in the interactive mode. Needs a C compiler, a POSIX system and ncurses.
 
-```
-    October 2026
-Su Mo Tu We Th Fr Sa
-             1  2  3
- 4  5  6  7  8  9 10
-11 12 13 14 15 16 17
-18 19 20 21 22 23 24
-25 26 27 28 29 30 31
+![mycal showing November 2026, with today circled in red](assets/mycal.png)
 
-15  Team offsite
-31  Halloween
-```
+The terminal-sized month fills the window; piped output keeps the compact shape, described under [Screen size](#screen-size).
 
 ## Features
 
@@ -408,6 +399,8 @@ cal-c/
 │   │       └── test_remove.c
 │   └── smoke/
 │       └── smoke.sh            # the real binary, end to end
+├── assets/
+│   └── mycal.png               # README screenshot
 ├── LICENSE
 ├── Makefile                    # build, run, test, sanitize, install, clean
 ├── README.md
